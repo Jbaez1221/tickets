@@ -1,0 +1,111 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  AGENT
+  USER
+}
+
+enum TicketStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+  CLOSED
+}
+
+enum Priority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+model User {
+  id        Int      @id @default(autoincrement())
+  email     String   @unique
+  name      String
+  password  String
+  role      Role     @default(USER)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  ticketsCreated  Ticket[]  @relation("TicketCreator")
+  ticketsOwned    Ticket[]  @relation("TicketOwner")
+  ticketsAssigned Ticket[]  @relation("TicketAssignee")
+  comments        Comment[]
+
+  histories TicketHistory[] @relation("UserTicketHistories") // 👈 agregado
+}
+
+model Ticket {
+  id          Int          @id @default(autoincrement())
+  code        String       @unique
+  title       String
+  description String
+  status      TicketStatus @default(OPEN)
+  priority    Priority     @default(MEDIUM)
+
+  creatorId  Int
+  ownerId    Int
+  assigneeId Int?
+
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+  startedAt  DateTime?
+  resolvedAt DateTime?
+  closedAt   DateTime?
+
+  slaHours Int @default(48)
+
+  creator  User  @relation("TicketCreator", fields: [creatorId], references: [id])
+  owner    User  @relation("TicketOwner", fields: [ownerId], references: [id])
+  assignee User? @relation("TicketAssignee", fields: [assigneeId], references: [id])
+
+  comments    Comment[]
+  attachments Attachment[]
+  histories   TicketHistory[]
+}
+
+model Comment {
+  id        Int      @id @default(autoincrement())
+  body      String
+  ticketId  Int
+  authorId  Int
+  createdAt DateTime @default(now())
+
+  ticket Ticket @relation(fields: [ticketId], references: [id])
+  author User   @relation(fields: [authorId], references: [id])
+}
+
+model Attachment {
+  id         Int      @id @default(autoincrement())
+  ticketId   Int
+  filename   String
+  url        String
+  mimeType   String
+  uploadedAt DateTime @default(now())
+
+  ticket Ticket @relation(fields: [ticketId], references: [id])
+}
+
+model TicketHistory {
+  id        Int           @id @default(autoincrement())
+  ticketId  Int
+  from      TicketStatus?
+  to        TicketStatus?
+  changedBy Int
+  changedAt DateTime      @default(now())
+  note      String?      // 👈 agregado
+  actionType String  @default("SYSTEM") // 👈 puede ser STATUS, ASSIGNEE, NOTE, SYSTEM...
+
+
+  ticket Ticket @relation(fields: [ticketId], references: [id])
+  user   User   @relation("UserTicketHistories", fields: [changedBy], references: [id]) // 👈 corregido
+}
